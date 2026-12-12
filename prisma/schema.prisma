@@ -71,13 +71,24 @@ model Payment {
   ledgerEntries  LedgerEntry[]
 }
 
+enum RefundStatus {
+  PENDING       // submitted to Paystack, waiting for refund.processed
+  PROCESSED
+  FAILED
+  NEEDS_REVIEW  // webhook disagreed with our record; a human checks
+}
+
 model Refund {
-  id         String   @id @default(uuid())
-  paymentId  String
-  amountKobo Int
-  reason     String?
-  createdAt  DateTime @default(now())
-  payment    Payment  @relation(fields: [paymentId], references: [id])
+  id             String       @id @default(uuid())
+  paymentId      String
+  amountKobo     Int
+  reason         String?
+  status         RefundStatus @default(PENDING)
+  reference      String       @unique  // OUR refund reference, sent to Paystack (8-64 chars)
+  idempotencyKey String       @unique  // supplied by the caller so retries cannot double-refund
+  createdAt      DateTime     @default(now())
+  processedAt    DateTime?
+  payment        Payment      @relation(fields: [paymentId], references: [id])
 }
 
 // Append-only: rows are never updated or deleted. Corrections are new reversing rows.
@@ -99,5 +110,4 @@ model WebhookEvent {
   eventType   String
   rawBody     String
   processedAt DateTime?
-  createdAt   DateTime  @default(now())
-}
+  createdAt   DateTime  @default(now())}
