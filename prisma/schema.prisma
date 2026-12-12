@@ -1,0 +1,103 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum SubscriptionStatus {
+  PENDING
+  ACTIVE
+  PAST_DUE
+  CANCELED
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+  NEEDS_REVIEW
+}
+
+enum LedgerType {
+  PAYMENT
+  REFUND
+  ADJUSTMENT
+}
+
+model Customer {
+  id            String         @id @default(uuid())
+  email         String         @unique
+  createdAt     DateTime       @default(now())
+  subscriptions Subscription[]
+}
+
+model Plan {
+  id            String         @id @default(uuid())
+  name          String         @unique
+  amountKobo    Int            // money is always an integer in the smallest unit
+  intervalDays  Int            @default(30)
+  subscriptions Subscription[]
+}
+
+model Subscription {
+  id                String             @id @default(uuid())
+  customerId        String
+  planId            String
+  status            SubscriptionStatus @default(PENDING)
+  currentPeriodEnd  DateTime?
+  authorizationCode String?            // Paystack reusable authorization for renewals
+  retryCount        Int                @default(0)
+  nextRetryAt       DateTime?          // when a failed renewal should be retried
+  customer          Customer           @relation(fields: [customerId], references: [id])
+  plan              Plan               @relation(fields: [planId], references: [id])
+  payments          Payment[]
+}
+
+model Payment {
+  id             String        @id @default(uuid())
+  subscriptionId String
+  reference      String        @unique   // Paystack reference
+  amountKobo     Int
+  status         PaymentStatus @default(PENDING)
+  paidAt         DateTime?
+  createdAt      DateTime      @default(now())
+  subscription   Subscription  @relation(fields: [subscriptionId], references: [id])
+  refunds        Refund[]
+  ledgerEntries  LedgerEntry[]
+}
+
+model Refund {
+  id         String   @id @default(uuid())
+  paymentId  String
+  amountKobo Int
+  reason     String?
+  createdAt  DateTime @default(now())
+  payment    Payment  @relation(fields: [paymentId], references: [id])
+}
+
+// Append-only: rows are never updated or deleted. Corrections are new reversing rows.
+model LedgerEntry {
+  id         String     @id @default(uuid())
+  paymentId  String
+  type       LedgerType
+  amountKobo Int        // positive = money in, negative = money out
+  reference  String
+  reason     String?
+  createdAt  DateTime   @default(now())
+  payment    Payment    @relation(fields: [paymentId], references: [id])
+}
+
+// Every webhook is stored raw; the unique key makes redelivery harmless.
+model WebhookEvent {
+  id          String    @id @default(uuid())
+  eventKey    String    @unique   // e.g. "charge.success:123456"
+  eventType   String
+  rawBody     String
+  processedAt DateTime?
+  createdAt   DateTime  @default(now())
+}

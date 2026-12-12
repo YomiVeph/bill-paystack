@@ -1,0 +1,20 @@
+{
+  "name": "mini-billing",
+  "version": "0.1.0",
+  "description": "Test-mode subscription billing service on Paystack: signed webhooks, idempotency, append-only ledger",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "renew": "node src/jobs/renew.js",
+    "test": "jest --runInBand"
+  },
+  "dependencies": {
+    "@prisma/client": "^5.22.0",
+    "express": "^4.19.2"
+  },
+  "devDependencies": {
+    "jest": "^29.7.0",
+    "prisma": "^5.22.0",
+    "supertest": "^7.0.0"
+  }
+}
